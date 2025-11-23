@@ -1,0 +1,853 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>LP Generator</title>
+
+  <!-- PDF出力用ライブラリ -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+  <!-- Zip作成用ライブラリ（Canvaテンプレート用） -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+
+  <style>
+    body {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      font-family: 'Helvetica Neue', Arial, 'Hiragino Sans', 'Hiragino Kaku Gothic ProN', Meiryo, sans-serif;
+      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+      min-height: 100%;
+      height: 100%;
+    }
+
+    html {
+      height: 100%;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    .container {
+      max-width: 1200px;
+      margin: 0 auto;
+      padding: 40px 20px;
+    }
+
+    .header {
+      text-align: center;
+      color: #ffffff;
+      margin-bottom: 40px;
+    }
+
+    .header h1 {
+      font-size: 48px;
+      font-weight: 700;
+      margin: 0 0 16px 0;
+      text-shadow: 2px 2px 4px rgba(0,0,0,0.2);
+    }
+
+    .header p {
+      font-size: 20px;
+      margin: 0;
+      opacity: 0.95;
+    }
+
+    .upload-area {
+      background: #ffffff;
+      border: 3px dashed #667eea;
+      border-radius: 16px;
+      padding: 60px 40px;
+      text-align: center;
+      cursor: pointer;
+      transition: all 0.3s ease;
+      margin-bottom: 40px;
+    }
+
+    .upload-area:hover {
+      border-color: #764ba2;
+      background: #f8f9ff;
+    }
+
+    .upload-area.dragover {
+      border-color: #764ba2;
+      background: #f0f4ff;
+      transform: scale(1.02);
+    }
+
+    .upload-icon {
+      font-size: 64px;
+      margin-bottom: 20px;
+    }
+
+    .upload-text {
+      font-size: 20px;
+      color: #333;
+      margin-bottom: 12px;
+      font-weight: 600;
+    }
+
+    .upload-subtext {
+      font-size: 14px;
+      color: #666;
+    }
+
+    .preview-container {
+      display: none;
+      background: #ffffff;
+      border-radius: 16px;
+      padding: 40px;
+      margin-bottom: 40px;
+      box-shadow: 0 10px 40px rgba(0,0,0,0.1);
+    }
+
+    .preview-container.active {
+      display: block;
+    }
+
+    .preview-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 30px;
+      padding-bottom: 20px;
+      border-bottom: 2px solid #f0f0f0;
+    }
+
+    .preview-title {
+      font-size: 28px;
+      font-weight: 700;
+      color: #333;
+    }
+
+    .clear-btn {
+      background: #ff4757;
+      color: #ffffff;
+      border: none;
+      padding: 12px 24px;
+      border-radius: 8px;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.3s ease;
+    }
+
+    .clear-btn:hover {
+      background: #ee5a6f;
+      transform: translateY(-2px);
+      box-shadow: 0 4px 12px rgba(255,71,87,0.3);
+    }
+
+    .image-sections {
+      display: flex;
+      flex-direction: column;
+      gap: 0;
+    }
+
+    .image-section {
+      background: #ffffff;
+      overflow: hidden;
+      transition: all 0.3s ease;
+      position: relative;
+      cursor: move;
+    }
+
+    .image-section:hover {
+      transform: scale(1.01);
+      box-shadow: 0 0 20px rgba(102,126,234,0.2);
+      z-index: 10;
+    }
+
+    .image-section.dragging {
+      opacity: 0.5;
+    }
+
+    .image-section.drag-over {
+      border-top: 4px solid #667eea;
+    }
+
+    .image-section img {
+      width: 100%;
+      height: auto;
+      display: block;
+      margin: 0;
+      padding: 0;
+      vertical-align: bottom;
+      pointer-events: none;
+    }
+
+    .image-controls {
+      position: absolute;
+      top: 10px;
+      right: 10px;
+      display: flex;
+      gap: 8px;
+      opacity: 0;
+      transition: opacity 0.3s ease;
+      z-index: 20;
+    }
+
+    .image-section:hover .image-controls {
+      opacity: 1;
+    }
+
+    .control-btn {
+      background: rgba(255,255,255,0.95);
+      border: 2px solid #667eea;
+      color: #667eea;
+      width: 36px;
+      height: 36px;
+      border-radius: 8px;
+      cursor: pointer;
+      font-size: 18px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: all 0.3s ease;
+      font-weight: 700;
+    }
+
+    .control-btn:hover {
+      background: #667eea;
+      color: #ffffff;
+      transform: scale(1.1);
+    }
+
+    .drag-handle {
+      cursor: move;
+      font-size: 20px;
+    }
+
+    .export-section {
+      display: none;
+      background: #ffffff;
+      border-radius: 16px;
+      padding: 40px;
+      box-shadow: 0 10px 40px rgba(0,0,0,0.1);
+    }
+
+    .export-section.active {
+      display: block;
+    }
+
+    .export-header {
+      font-size: 24px;
+      font-weight: 700;
+      color: #333;
+      margin-bottom: 20px;
+    }
+
+    .export-buttons {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 16px;
+    }
+
+    .export-btn {
+      background: #667eea;
+      color: #ffffff;
+      border: none;
+      padding: 16px 32px;
+      border-radius: 8px;
+      font-size: 16px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.3s ease;
+    }
+
+    .export-btn:hover {
+      background: #764ba2;
+      transform: translateY(-2px);
+      box-shadow: 0 4px 12px rgba(102,126,234,0.3);
+    }
+
+    .export-btn:disabled {
+      background: #ccc;
+      cursor: not-allowed;
+      transform: none;
+    }
+
+    .export-btn.secondary {
+      background: #48c774;
+    }
+
+    .export-btn.secondary:hover:not(:disabled) {
+      background: #3abb67;
+    }
+
+    .export-btn.tertiary {
+      background: #ff9f43;
+    }
+
+    .export-btn.tertiary:hover:not(:disabled) {
+      background: #ff8c1a;
+    }
+
+    .export-btn.canva {
+      background: #00c4cc;
+    }
+
+    .export-btn.canva:hover:not(:disabled) {
+      background: #00a8b0;
+    }
+
+    .toast {
+      position: fixed;
+      bottom: 30px;
+      right: 30px;
+      background: #2ecc71;
+      color: #ffffff;
+      padding: 16px 24px;
+      border-radius: 8px;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+      font-weight: 600;
+      opacity: 0;
+      transform: translateY(20px);
+      transition: all 0.3s ease;
+      z-index: 1000;
+    }
+
+    .toast.show {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    input[type="file"] {
+      display: none;
+    }
+
+    @media (max-width: 768px) {
+      .header h1 {
+        font-size: 32px;
+      }
+
+      .header p {
+        font-size: 16px;
+      }
+
+      .upload-area {
+        padding: 40px 20px;
+      }
+
+      .preview-container,
+      .export-section {
+        padding: 24px;
+      }
+
+      .export-buttons {
+        grid-template-columns: 1fr;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="header">
+      <h1 id="page-title">LP Generator</h1>
+      <p id="page-description">画像をドラッグ&ドロップして美しいランディングページを作成</p>
+    </div>
+
+    <div class="upload-area" id="uploadArea">
+      <div class="upload-icon">📸</div>
+      <div class="upload-text">画像をドラッグ&ドロップ</div>
+      <div class="upload-subtext">またはクリックして画像を選択（複数選択可）</div>
+      <input type="file" id="fileInput" accept="image/*" multiple>
+    </div>
+
+    <div class="preview-container" id="previewContainer">
+      <div class="preview-header">
+        <div class="preview-title">プレビュー</div>
+        <button class="clear-btn" id="clearBtn">クリア</button>
+      </div>
+      <div class="image-sections" id="imageSections"></div>
+    </div>
+
+    <div class="export-section" id="exportSection">
+      <div class="export-header">エクスポート</div>
+      <div class="export-buttons">
+        <button class="export-btn" id="copyBtn">📋 HTMLをコピー</button>
+        <button class="export-btn secondary" id="downloadHtmlBtn">💾 HTMLダウンロード</button>
+        <button class="export-btn tertiary" id="downloadPdfBtn">📄 PDFダウンロード</button>
+        <button class="export-btn canva" id="downloadCanvaBtn">🎨 Canva用テンプレート</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <script>
+    const defaultConfig = {
+      page_title: "LP Generator",
+      page_description: "画像をドラッグ&ドロップして美しいランディングページを作成"
+    };
+
+    let images = [];
+
+    const uploadArea = document.getElementById('uploadArea');
+    const fileInput = document.getElementById('fileInput');
+    const previewContainer = document.getElementById('previewContainer');
+    const imageSections = document.getElementById('imageSections');
+    const exportSection = document.getElementById('exportSection');
+    const clearBtn = document.getElementById('clearBtn');
+    const copyBtn = document.getElementById('copyBtn');
+    const downloadHtmlBtn = document.getElementById('downloadHtmlBtn');
+    const downloadPdfBtn = document.getElementById('downloadPdfBtn');
+    const downloadCanvaBtn = document.getElementById('downloadCanvaBtn');
+    const toast = document.getElementById('toast');
+
+    // アップロードエリアクリック
+    uploadArea.addEventListener('click', () => {
+      fileInput.click();
+    });
+
+    // ファイル選択
+    fileInput.addEventListener('change', (e) => {
+      handleFiles(e.target.files);
+    });
+
+    // Drag & Drop
+    uploadArea.addEventListener('dragover', (e) => {
+      e.preventDefault();
+      uploadArea.classList.add('dragover');
+    });
+
+    uploadArea.addEventListener('dragleave', () => {
+      uploadArea.classList.remove('dragover');
+    });
+
+    uploadArea.addEventListener('drop', (e) => {
+      e.preventDefault();
+      uploadArea.classList.remove('dragover');
+      handleFiles(e.dataTransfer.files);
+    });
+
+    function handleFiles(files) {
+      const fileArray = Array.from(files);
+
+      fileArray.forEach(file => {
+        if (file.type.startsWith('image/')) {
+          const reader = new FileReader();
+          reader.onload = (e) => {
+            images.push(e.target.result);
+            renderPreview();
+          };
+          reader.readAsDataURL(file);
+        }
+      });
+    }
+
+    function renderPreview() {
+      if (images.length === 0) {
+        previewContainer.classList.remove('active');
+        exportSection.classList.remove('active');
+        return;
+      }
+
+      previewContainer.classList.add('active');
+      exportSection.classList.add('active');
+
+      imageSections.innerHTML = '';
+
+      images.forEach((imageSrc, index) => {
+        const section = document.createElement('div');
+        section.className = 'image-section';
+        section.draggable = true;
+        section.dataset.index = index;
+
+        const controls = document.createElement('div');
+        controls.className = 'image-controls';
+
+        const dragHandle = document.createElement('div');
+        dragHandle.className = 'control-btn drag-handle';
+        dragHandle.innerHTML = '⋮⋮';
+        dragHandle.title = 'ドラッグして移動';
+
+        const upBtn = document.createElement('button');
+        upBtn.className = 'control-btn';
+        upBtn.innerHTML = '↑';
+        upBtn.title = '上に移動';
+        upBtn.onclick = (e) => {
+          e.stopPropagation();
+          moveImage(index, index - 1);
+        };
+
+        const downBtn = document.createElement('button');
+        downBtn.className = 'control-btn';
+        downBtn.innerHTML = '↓';
+        downBtn.title = '下に移動';
+        downBtn.onclick = (e) => {
+          e.stopPropagation();
+          moveImage(index, index + 1);
+        };
+
+        const deleteBtn = document.createElement('button');
+        deleteBtn.className = 'control-btn';
+        deleteBtn.innerHTML = '×';
+        deleteBtn.title = '削除';
+        deleteBtn.style.color = '#ff4757';
+        deleteBtn.style.borderColor = '#ff4757';
+        deleteBtn.onclick = (e) => {
+          e.stopPropagation();
+          deleteImage(index);
+        };
+
+        if (index > 0) controls.appendChild(upBtn);
+        if (index < images.length - 1) controls.appendChild(downBtn);
+        controls.appendChild(dragHandle);
+        controls.appendChild(deleteBtn);
+
+        const img = document.createElement('img');
+        img.src = imageSrc;
+        img.alt = `Section ${index + 1}`;
+
+        section.appendChild(controls);
+        section.appendChild(img);
+
+        // Dragイベント
+        section.addEventListener('dragstart', handleDragStart);
+        section.addEventListener('dragend', handleDragEnd);
+        section.addEventListener('dragover', handleDragOver);
+        section.addEventListener('drop', handleDrop);
+        section.addEventListener('dragleave', handleDragLeave);
+
+        imageSections.appendChild(section);
+      });
+    }
+
+    let draggedIndex = null;
+
+    function handleDragStart(e) {
+      draggedIndex = parseInt(e.target.dataset.index);
+      e.target.classList.add('dragging');
+      e.dataTransfer.effectAllowed = 'move';
+    }
+
+    function handleDragEnd(e) {
+      e.target.classList.remove('dragging');
+      document.querySelectorAll('.image-section').forEach(section => {
+        section.classList.remove('drag-over');
+      });
+    }
+
+    function handleDragOver(e) {
+      if (e.preventDefault) {
+        e.preventDefault();
+      }
+      e.dataTransfer.dropEffect = 'move';
+
+      const targetSection = e.target.closest('.image-section');
+      if (targetSection && draggedIndex !== null) {
+        targetSection.classList.add('drag-over');
+      }
+
+      return false;
+    }
+
+    function handleDragLeave(e) {
+      const targetSection = e.target.closest('.image-section');
+      if (targetSection) {
+        targetSection.classList.remove('drag-over');
+      }
+    }
+
+    function handleDrop(e) {
+      if (e.stopPropagation) {
+        e.stopPropagation();
+      }
+
+      const targetSection = e.target.closest('.image-section');
+      if (targetSection && draggedIndex !== null) {
+        const targetIndex = parseInt(targetSection.dataset.index);
+
+        if (draggedIndex !== targetIndex) {
+          const [movedImage] = images.splice(draggedIndex, 1);
+          images.splice(targetIndex, 0, movedImage);
+          renderPreview();
+        }
+      }
+
+      return false;
+    }
+
+    function moveImage(fromIndex, toIndex) {
+      if (toIndex < 0 || toIndex >= images.length) return;
+
+      const [movedImage] = images.splice(fromIndex, 1);
+      images.splice(toIndex, 0, movedImage);
+      renderPreview();
+    }
+
+    function deleteImage(index) {
+      images.splice(index, 1);
+      renderPreview();
+    }
+
+    clearBtn.addEventListener('click', () => {
+      images = [];
+      imageSections.innerHTML = '';
+      previewContainer.classList.remove('active');
+      exportSection.classList.remove('active');
+      fileInput.value = '';
+    });
+
+    // HTMLコピー
+    copyBtn.addEventListener('click', () => {
+      const html = generateHTML();
+      navigator.clipboard.writeText(html).then(() => {
+        showToast('HTMLをコピーしました！');
+      });
+    });
+
+    // HTMLダウンロード
+    downloadHtmlBtn.addEventListener('click', () => {
+      const html = generateHTML();
+      const blob = new Blob([html], { type: 'text/html' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'landing-page.html';
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      showToast('HTMLファイルをダウンロードしました！');
+    });
+
+    // PDFダウンロード
+    downloadPdfBtn.addEventListener('click', async () => {
+      if (images.length === 0) {
+        showToast('先に画像を追加してください');
+        return;
+      }
+
+      downloadPdfBtn.disabled = true;
+      downloadPdfBtn.textContent = '📄 生成中...';
+
+      try {
+        const pageTitle = defaultConfig.page_title;
+        const pageDescription = defaultConfig.page_description;
+
+        const pdfContainer = document.createElement('div');
+        pdfContainer.style.width = '1200px';
+        pdfContainer.style.background = '#ffffff';
+        pdfContainer.style.position = 'absolute';
+        pdfContainer.style.left = '-9999px';
+
+        const header = document.createElement('div');
+        header.style.background = 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)';
+        header.style.color = '#ffffff';
+        header.style.padding = '60px 20px';
+        header.style.textAlign = 'center';
+        header.innerHTML = `
+          <h1 style="font-size: 48px; font-weight: 700; margin: 0 0 16px 0;">${pageTitle}</h1>
+          <p style="font-size: 20px; margin: 0;">${pageDescription}</p>
+        `;
+        pdfContainer.appendChild(header);
+
+        for (const imageSrc of images) {
+          const imgElement = document.createElement('img');
+          imgElement.src = imageSrc;
+          imgElement.style.width = '100%';
+          imgElement.style.display = 'block';
+          pdfContainer.appendChild(imgElement);
+        }
+
+        document.body.appendChild(pdfContainer);
+
+        const opt = {
+          margin: 0,
+          filename: 'landing-page.pdf',
+          image: { type: 'jpeg', quality: 0.98 },
+          html2canvas: { scale: 2, useCORS: true },
+          jsPDF: { unit: 'px', format: [1200, pdfContainer.offsetHeight], orientation: 'portrait' }
+        };
+
+        await html2pdf().set(opt).from(pdfContainer).save();
+
+        document.body.removeChild(pdfContainer);
+        showToast('PDFファイルをダウンロードしました！');
+      } catch (error) {
+        showToast('PDFの生成に失敗しました');
+        console.error(error);
+      } finally {
+        downloadPdfBtn.disabled = false;
+        downloadPdfBtn.textContent = '📄 PDFダウンロード';
+      }
+    });
+
+    // Canva用テンプレート
+    downloadCanvaBtn.addEventListener('click', async () => {
+      if (images.length === 0) {
+        showToast('先に画像を追加してください');
+        return;
+      }
+
+      downloadCanvaBtn.disabled = true;
+      downloadCanvaBtn.textContent = '🎨 生成中...';
+
+      try {
+        const pageTitle = defaultConfig.page_title;
+        const pageDescription = defaultConfig.page_description;
+
+        const zip = new JSZip();
+
+        for (let i = 0; i < images.length; i++) {
+          const imageSrc = images[i];
+          const base64Data = imageSrc.split(',')[1];
+          const mimeType = imageSrc.split(',')[0].split(':')[1].split(';')[0];
+          const extension = mimeType.split('/')[1];
+
+          zip.file(`image-${i + 1}.${extension}`, base64Data, { base64: true });
+        }
+
+        const readme = `Canva LP テンプレート
+=====================
+
+【使い方】
+1. Canvaにログイン（https://www.canva.com/）
+2. 「デザインを作成」→「カスタムサイズ」を選択
+3. サイズを「1200 x ${2000 + images.length * 800}px」に設定
+4. 背景をグラデーション（#667eea → #764ba2）に設定
+5. このフォルダ内の画像を順番にアップロード
+6. 各画像を幅1200pxで配置
+
+【ページ情報】
+タイトル: ${pageTitle}
+説明: ${pageDescription}
+
+【画像一覧】
+${images.map((_, i) => `- image-${i + 1} (セクション ${i + 1})`).join('\n')}
+
+【推奨レイアウト】
+- ヘッダー部分: グラデーション背景でタイトルと説明を配置
+- 画像部分: 各画像を隙間なく縦に配置
+- 幅: 1200px固定
+- 画像間の余白: なし
+
+CanvaでWebサイトとして公開することで、完全なLPになります！
+`;
+
+        zip.file('README.txt', readme);
+
+        const content = await zip.generateAsync({ type: 'blob' });
+
+        const url = URL.createObjectURL(content);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'canva-lp-template.zip';
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+
+        showToast('Canva用テンプレートをダウンロードしました！');
+      } catch (error) {
+        showToast('テンプレートの生成に失敗しました');
+        console.error(error);
+      } finally {
+        downloadCanvaBtn.disabled = false;
+        downloadCanvaBtn.textContent = '🎨 Canva用テンプレート';
+      }
+    });
+
+    function generateHTML() {
+      const pageTitle = defaultConfig.page_title;
+      const pageDescription = defaultConfig.page_description;
+
+      let sectionsHTML = '';
+      images.forEach((imageSrc, index) => {
+        sectionsHTML += `
+    <section class="lp-section">
+      <img src="${imageSrc}" alt="Section ${index + 1}">
+    </section>`;
+      });
+
+      return `<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>${pageTitle}</title>
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    body {
+      font-family: 'Helvetica Neue', Arial, 'Hiragino Sans', 'Hiragino Kaku Gothic ProN', Meiryo, sans-serif;
+      background: #f8f9fa;
+    }
+
+    .lp-header {
+      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+      color: #ffffff;
+      padding: 60px 20px;
+      text-align: center;
+    }
+
+    .lp-header h1 {
+      font-size: 48px;
+      font-weight: 700;
+      margin-bottom: 16px;
+      text-shadow: 2px 2px 4px rgba(0,0,0,0.2);
+    }
+
+    .lp-header p {
+      font-size: 20px;
+      opacity: 0.95;
+    }
+
+    .lp-section {
+      max-width: 1200px;
+      margin: 0 auto;
+      background: #ffffff;
+      overflow: hidden;
+    }
+
+    .lp-section img {
+      width: 100%;
+      height: auto;
+      display: block;
+      margin: 0;
+      padding: 0;
+      vertical-align: bottom;
+    }
+
+    @media (max-width: 768px) {
+      .lp-header h1 {
+        font-size: 32px;
+      }
+
+      .lp-header p {
+        font-size: 16px;
+      }
+
+      .lp-section {
+        margin: 0;
+      }
+    }
+  </style>
+</head>
+<body>
+  <header class="lp-header">
+    <h1>${pageTitle}</h1>
+    <p>${pageDescription}</p>
+  </header>
+${sectionsHTML}
+</body>
+</html>`;
+    }
+
+    function showToast(message) {
+      toast.textContent = message;
+      toast.classList.add('show');
+      setTimeout(() => {
+        toast.classList.remove('show');
+      }, 3000);
+    }
+  </script>
+</body>
+</html>
